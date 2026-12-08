@@ -146,7 +146,10 @@ select { font: inherit; padding: 8px 10px; border-radius: 10px; border: 1px soli
 .rec { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 12px; margin: 0 -12px; border-top: 1px solid var(--line); flex-wrap: wrap; border-radius: 10px; transition: background 0.15s; }
 .rec:hover { background: #fafaff; }
 .rec-text strong { margin-right: 8px; word-break: break-word; }
-.rec-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rec-text { min-width: 0; }
+.rec-act { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.rec-act select { min-width: 0; flex: 1 1 auto; text-overflow: ellipsis; }
+.rec-act button { flex: none; }
 .rec-action { color: var(--muted); }
 .done { display: flex; align-items: center; gap: 10px; color: var(--good); font-weight: 600; margin: 8px 0 0; }
 .done svg { width: 22px; height: 22px; }
@@ -162,7 +165,7 @@ th, td { padding: 10px; border-top: 1px solid var(--line); vertical-align: top; 
 thead th { border-top: 0; white-space: nowrap; }
 tbody tr:hover { background: #fafaff; }
 .r { text-align: right; font-variant-numeric: tabular-nums; }
-td.name { font-weight: 600; word-break: break-word; }
+td.name { font-weight: 600; overflow-wrap: anywhere; min-width: 110px; }
 .miss { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
 .miss .meter { width: 44px; margin: 0; flex: none; }
 .miss .meter span { background: #e59a0c; }
@@ -176,6 +179,7 @@ td.name { font-weight: 600; word-break: break-word; }
 
 @media (max-width: 600px) {
   .history li { flex-wrap: wrap; }
+  .rec-act { width: 100%; }
   .card { padding: 18px; }
   .hero-text { padding-top: 24px; }
 }

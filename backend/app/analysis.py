@@ -17,7 +17,7 @@ VIF_MAX_ROWS = 50_000
 VIF_MAX_COLS = 60
 
 # Maximum points each problem can take off the 0-100 score
-WEIGHTS = {"missing": 30, "duplicates": 20, "constant": 20, "skew": 15, "outliers": 15}
+WEIGHTS = {"missing": 25, "duplicates": 15, "constant": 15, "skew": 15, "outliers": 10, "risky": 20}
 
 
 def _is_numeric(s: pd.Series) -> bool:
@@ -65,14 +65,11 @@ def _target_corr(df: pd.DataFrame, numeric: list[str], target: str | None) -> di
             return {}  # correlation is only meaningful for numeric or binary targets
         codes = pd.Series(pd.factorize(t)[0], index=t.index, dtype=float)
         t = codes.where(codes >= 0)
-    out = {}
-    for col in numeric:
-        if col == target or df[col].nunique() <= 1:
-            continue
-        r = df[col].corr(t)
-        if pd.notna(r):
-            out[col] = abs(float(r))
-    return out
+    cols = [c for c in numeric if c != target]
+    if not cols:
+        return {}
+    r = df[cols].corrwith(t).abs()  # one pass over all columns
+    return {col: float(v) for col, v in r.items() if pd.notna(v)}
 
 
 def _round(value, digits=2):
@@ -89,10 +86,10 @@ def analyze(df: pd.DataFrame, target: str | None = None) -> dict:
     numeric = [c for c in df.columns if _is_numeric(df[c])]
     vifs = _vif(df, [c for c in numeric if c != target])
     corrs = _target_corr(df, numeric, target)
-    worst_vif = max(vifs, key=vifs.get) if vifs else None
 
     features, recs = [], []
-    n_constant = n_skewed = n_outlier = n_shape_checked = 0
+    n_constant = n_skewed = n_outlier = n_shape_checked = n_risky = 0
+    high_vif_cols = {}
 
     dup_count = int(df.duplicated().sum()) if rows else 0
     if dup_count:
@@ -130,6 +127,9 @@ def analyze(df: pd.DataFrame, target: str | None = None) -> dict:
         high_vif = vif is not None and vif > VIF_LIMIT
 
         n_constant += constant
+        n_risky += id_like or leaks_target or high_vif
+        if high_vif:
+            high_vif_cols[col] = vif
         n_skewed += skewed
         n_outlier += has_outliers and not skewed
 
@@ -203,9 +203,6 @@ def analyze(df: pd.DataFrame, target: str | None = None) -> dict:
             else:
                 first, alt = "mode_impute", ["drop_missing_rows", "drop_feature"]
             recs.append(_rec(col, f"{missing_pct:.1f}% missing", first, impact, alt))
-        elif high_vif and col == worst_vif:
-            recs.append(_rec(col, "Highest multicollinearity (VIF) among numeric features",
-                             "drop_feature", "Medium"))
         elif skewed:
             if non_negative:
                 recs.append(_rec(col, f"Skewed distribution (skew {skew:.1f})", "log_transform",
@@ -216,6 +213,17 @@ def analyze(df: pd.DataFrame, target: str | None = None) -> dict:
             recs.append(_rec(col, f"{outlier_pct:.0f}% of values are outliers", "clip_outliers", "Low",
                              ["log_transform"] if non_negative else []))
 
+    # Multicollinearity: suggest dropping one feature of the group, unless a drop
+    # that may already resolve it is on the list. Prefer a feature with nothing
+    # else to fix, then the highest VIF.
+    by_feature = {r["feature"]: r for r in recs}
+    if high_vif_cols and not any(by_feature.get(c, {}).get("action") == "drop_feature" for c in high_vif_cols):
+        pick = max(high_vif_cols, key=lambda c: (c not in by_feature, high_vif_cols[c]))
+        if pick in by_feature:
+            recs.remove(by_feature[pick])
+        recs.append(_rec(pick, "Nearly duplicates other numeric features (multicollinear)",
+                         "drop_feature", "Medium"))
+
     cells = rows * cols
     metrics = {
         "missing_ratio": float(df.isna().sum().sum() / cells) if cells else 0.0,
@@ -223,6 +231,7 @@ def analyze(df: pd.DataFrame, target: str | None = None) -> dict:
         "constant_ratio": n_constant / cols if cols else 0.0,
         "skewed_ratio": n_skewed / n_shape_checked if n_shape_checked else 0.0,
         "outlier_ratio": n_outlier / n_shape_checked if n_shape_checked else 0.0,
+        "risky_ratio": n_risky / cols if cols else 0.0,
     }
     # Missing cells and duplicate rows use a square root so that small amounts
     # still move the score; the column-share metrics are linear.
@@ -232,6 +241,8 @@ def analyze(df: pd.DataFrame, target: str | None = None) -> dict:
         "constant": WEIGHTS["constant"] * metrics["constant_ratio"],
         "skew": WEIGHTS["skew"] * metrics["skewed_ratio"],
         "outliers": WEIGHTS["outliers"] * metrics["outlier_ratio"],
+        # ID-like, target-leaking and multicollinear features
+        "risky": WEIGHTS["risky"] * metrics["risky_ratio"],
     }
     score = max(0, round(100 - sum(penalties.values())))
 

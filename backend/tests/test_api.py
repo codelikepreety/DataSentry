@@ -78,6 +78,25 @@ def test_analysis_finds_the_planted_problems(client):
     assert "churn" not in recs
     vif = {f["name"]: f["vif"] for f in a["features"]}
     assert vif["age_months"] > 10
+    # age has missing values to fix first, so the collinear pair is resolved via age_months
+    assert recs["age_months"]["action"] == "drop_feature"
+
+
+def test_dropping_a_risky_feature_never_lowers_the_score(client):
+    ds = upload(client)
+    url = f"/api/datasets/{ds}"
+    params = {"target": "churn"}
+    before = client.get(f"{url}/analysis", params=params).json()["analysis"]["quality_score"]
+    for feature in ("customer_id", "churn_copy", "age_months"):
+        client.post(f"{url}/actions", json={"action": "drop_feature", "feature": feature})
+        after = client.get(f"{url}/analysis", params=params).json()["analysis"]["quality_score"]
+        assert after >= before, feature
+        before = after
+
+
+def test_binary_file_named_csv_is_rejected(client):
+    r = client.post("/api/datasets", files={"file": ("fake.csv", bytes([0x89, 0x50, 0x4E, 0x47, 13, 10, 0x1A, 10]), "text/csv")})
+    assert r.status_code == 400
 
 
 def test_actions_undo_and_rollback(client):

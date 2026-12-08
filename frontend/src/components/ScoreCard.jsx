@@ -4,6 +4,7 @@ const METRICS = [
   ["constant_ratio", "Constant columns", "constant"],
   ["skewed_ratio", "Skewed numeric columns", "skew"],
   ["outlier_ratio", "Outlier-heavy columns", "outliers"],
+  ["risky_ratio", "Risky features", "risky"],
 ];
 
 const TONE_LABEL = { good: "Good quality", warn: "Needs work", bad: "Poor quality" };

@@ -68,6 +68,9 @@ class RollbackRequest(BaseModel):
 
 
 def _parse_csv(data: bytes) -> pd.DataFrame:
+    # Text files do not contain control bytes other than tab and line breaks.
+    if any(b < 32 and b not in (9, 10, 13) for b in data[:8192]):
+        raise HTTPException(400, "This does not look like a CSV file")
     for encoding in ("utf-8-sig", "latin-1"):
         try:
             df = pd.read_csv(io.BytesIO(data), encoding=encoding)
@@ -85,8 +88,26 @@ def _parse_csv(data: bytes) -> pd.DataFrame:
 @lru_cache(maxsize=64)
 def _analysis(path: str, modified: int, target: str | None) -> tuple[dict, tuple]:
     """Analysis of one version file. `modified` makes a rewritten file a new cache entry."""
-    df = pd.read_csv(path)
+    df = _frame(path, modified)
     return analyze(df, target), tuple(df.columns)
+
+
+_last_frame: tuple | None = None
+
+
+def _frame(path: str, modified: int) -> pd.DataFrame:
+    """Read a version file, keeping the most recent one in memory.
+
+    Switching the target or applying a fix re-reads the same file, and parsing
+    is the slow part on a small server. Only one modest-sized file is kept.
+    """
+    global _last_frame
+    if _last_frame and _last_frame[:2] == (path, modified):
+        return _last_frame[2]
+    df = pd.read_csv(path)
+    if os.path.getsize(path) <= 25 * 1024 * 1024:
+        _last_frame = (path, modified, df)
+    return df
 
 
 def _cached(dataset_id: str, version: int | None, target: str | None) -> tuple[dict, tuple]:
@@ -152,7 +173,8 @@ def analysis(dataset_id: str, target: str | None = Query(None)):
 
 @app.post("/api/datasets/{dataset_id}/actions")
 def run_action(dataset_id: str, body: ActionRequest):
-    df = storage.read(dataset_id)
+    path, _ = storage.version_path(dataset_id)
+    df = _frame(str(path), path.stat().st_mtime_ns)
     try:
         new_df, description = actions.apply(df, body.action, body.feature)
     except ValueError as exc:

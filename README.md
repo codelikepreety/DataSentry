@@ -19,8 +19,9 @@ click at a time. Every change is a new version, so you can undo or restore any e
 | Target leakage | Correlation with the target above 0.9 (numeric or two-class targets) |
 | Multicollinearity | Variance inflation factor (VIF) above 10 |
 
-Score = 100 − 30·√missing − 20·√duplicates − 20·constant − 15·skewed − 15·outliers, where each term is
-a share between 0 and 1. The app shows how many points each one cost.
+Score = 100 − 25·√missing − 15·√duplicates − 15·constant − 15·skewed − 10·outliers − 20·risky, where
+each term is a share between 0 and 1. "Risky" is the share of columns that are ID-like, leak the target
+or are multicollinear. The app shows how many points each one cost.
 
 Fixes: drop feature, fill missing (median, mean, most common value), drop rows with missing values,
 log transform, clip outliers, standard scale, drop duplicate rows.
