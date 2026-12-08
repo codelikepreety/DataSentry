@@ -1,12 +1,14 @@
 """DataSentry API."""
+import hmac
 import io
 import json
 import os
 import re
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, Query, Response, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import actions, storage
@@ -17,12 +19,36 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
 app = FastAPI(title="DataSentry", version="0.1.0")
 
-origins = os.environ.get("DATASENTRY_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
+OPEN_PATHS = {"/api/health", "/api/auth"}
+
+
+def _authorized(request: Request) -> bool:
+    """True when no password is configured or the request carries the right one."""
+    password = os.environ.get("DATASENTRY_PASSWORD")
+    if not password:
+        return True
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    return scheme.lower() == "bearer" and hmac.compare_digest(given.encode(), password.encode())
+
+
+@app.middleware("http")
+async def require_password(request: Request, call_next):
+    path = request.url.path
+    if (request.method != "OPTIONS" and path.startswith("/api/")
+            and path not in OPEN_PATHS and not _authorized(request)):
+        return JSONResponse({"detail": "Password required"}, status_code=401)
+    return await call_next(request)
+
+
+# Added after the password check so it wraps it: 401 replies also get CORS headers.
+# The API uses a header, not cookies, so allowing any origin by default is safe.
+origins = os.environ.get("DATASENTRY_CORS_ORIGINS", "*")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in origins.split(",") if o.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -84,6 +110,12 @@ def _attachment(name: str) -> dict:
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/auth")
+def auth(request: Request):
+    """Tells the frontend whether a password is needed and whether the one it sent is right."""
+    return {"required": bool(os.environ.get("DATASENTRY_PASSWORD")), "ok": _authorized(request)}
 
 
 @app.post("/api/datasets")

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "./api.js";
+import { api, setPassword } from "./api.js";
+import Login from "./components/Login.jsx";
 import Upload from "./components/Upload.jsx";
 import ScoreCard from "./components/ScoreCard.jsx";
 import Recommendations from "./components/Recommendations.jsx";
@@ -18,6 +19,8 @@ function loadSaved() {
 
 export default function App() {
   const saved = useRef(loadSaved()).current;
+  const [access, setAccess] = useState("checking"); // checking | locked | open
+  const [wrongPassword, setWrongPassword] = useState(false);
   const [datasetId, setDatasetId] = useState(saved.datasetId || null);
   const [target, setTarget] = useState(saved.target || "");
   const [data, setData] = useState(null);
@@ -25,18 +28,46 @@ export default function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const refresh = useCallback(async (id, tgt) => {
+  // A 401 means the password is missing or was changed: go back to the password screen.
+  const fail = useCallback((e) => {
+    if (e.status === 401) {
+      setPassword("");
+      setAccess("locked");
+    } else {
+      setError(e.message);
+    }
+  }, []);
+
+  const checkAccess = useCallback(async () => {
     try {
-      setData(await api.analysis(id, tgt));
+      const { required, ok } = await api.auth();
+      setAccess(!required || ok ? "open" : "locked");
+      return !required || ok;
     } catch (e) {
-      if (e.status === 404) reset();
-      else setError(e.message);
+      setError(e.message);
+      return false;
     }
   }, []);
 
   useEffect(() => {
-    if (datasetId) refresh(datasetId, target);
-  }, [datasetId, target, refresh]);
+    checkAccess();
+  }, [checkAccess]);
+
+  const refresh = useCallback(
+    async (id, tgt) => {
+      try {
+        setData(await api.analysis(id, tgt));
+      } catch (e) {
+        if (e.status === 404) reset();
+        else fail(e);
+      }
+    },
+    [fail]
+  );
+
+  useEffect(() => {
+    if (access === "open" && datasetId) refresh(datasetId, target);
+  }, [access, datasetId, target, refresh]);
 
   useEffect(() => {
     localStorage.setItem(SAVED, JSON.stringify({ datasetId, target }));
@@ -54,16 +85,26 @@ export default function App() {
     setData(null);
   }
 
-  // Runs a change on the server, then reloads the analysis.
-  async function run(task) {
+  async function handleLogin(value) {
+    setBusy(true);
+    setError("");
+    setPassword(value);
+    const ok = await checkAccess();
+    if (!ok) setPassword("");
+    setWrongPassword(!ok);
+    setBusy(false);
+  }
+
+  // Runs a task on the server; reloads the analysis afterwards when it changed the data.
+  async function run(task, reload = true) {
     setBusy(true);
     setError("");
     try {
       const result = await task();
-      setNotice(result.description || "Done");
-      await refresh(datasetId, target);
+      if (result?.description) setNotice(result.description);
+      if (reload) await refresh(datasetId, target);
     } catch (e) {
-      setError(e.message);
+      fail(e);
     } finally {
       setBusy(false);
     }
@@ -78,11 +119,13 @@ export default function App() {
       setTarget("");
       setDatasetId(result.dataset_id);
     } catch (e) {
-      setError(e.message);
+      fail(e);
     } finally {
       setBusy(false);
     }
   }
+
+  const open = access === "open";
 
   return (
     <div className="page">
@@ -91,7 +134,7 @@ export default function App() {
           <h1>DataSentry</h1>
           <p>Check a CSV before you train on it: score it, find risky features, fix them, undo anything.</p>
         </div>
-        {data && (
+        {open && data && (
           <button className="ghost" onClick={reset}>
             New dataset
           </button>
@@ -101,16 +144,24 @@ export default function App() {
       {error && (
         <div className="banner error" role="alert">
           {error}
-          <button className="link" onClick={() => setError("")}>
-            Dismiss
+          <button
+            className="link"
+            onClick={() => {
+              setError("");
+              if (access === "checking") checkAccess();
+            }}
+          >
+            {access === "checking" ? "Retry" : "Dismiss"}
           </button>
         </div>
       )}
 
-      {!datasetId && <Upload busy={busy} onUpload={handleUpload} />}
-      {datasetId && !data && !error && <p className="muted">Analysing…</p>}
+      {access === "checking" && !error && <p className="muted">Connecting…</p>}
+      {access === "locked" && <Login busy={busy} wrong={wrongPassword} onSubmit={handleLogin} />}
+      {open && !datasetId && <Upload busy={busy} onUpload={handleUpload} />}
+      {open && datasetId && !data && !error && <p className="muted">Analysing…</p>}
 
-      {data && (
+      {open && data && (
         <>
           <ScoreCard data={data} target={target} onTarget={setTarget} />
           <Recommendations
@@ -121,10 +172,11 @@ export default function App() {
           <FeatureTable features={data.analysis.features} hasTarget={!!data.analysis.target} />
           <History
             data={data}
-            target={target}
             busy={busy}
             onUndo={() => run(async () => ({ description: `Undid: ${(await api.undo(datasetId)).description}` }))}
             onRollback={(version) => run(() => api.rollback(datasetId, version))}
+            onCsv={(version) => run(() => api.downloadCsv(datasetId, version), false)}
+            onReport={(kind) => run(() => api.downloadReport(datasetId, kind, target), false)}
           />
         </>
       )}

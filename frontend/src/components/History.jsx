@@ -1,7 +1,4 @@
-import { api } from "../api.js";
-
-export default function History({ data, target, busy, onUndo, onRollback }) {
-  const id = data.dataset_id;
+export default function History({ data, busy, onUndo, onRollback, onCsv, onReport }) {
   const versions = [...data.history].reverse();
 
   return (
@@ -9,15 +6,15 @@ export default function History({ data, target, busy, onUndo, onRollback }) {
       <div className="card-head">
         <h2>History and downloads</h2>
         <div className="filters">
-          <a className="button" href={api.downloadUrl(id)}>
+          <button disabled={busy} onClick={() => onCsv()}>
             Cleaned CSV
-          </a>
-          <a className="button" href={api.reportUrl(id, "pdf", target)}>
+          </button>
+          <button disabled={busy} onClick={() => onReport("pdf")}>
             PDF report
-          </a>
-          <a className="button" href={api.reportUrl(id, "json", target)}>
+          </button>
+          <button disabled={busy} onClick={() => onReport("json")}>
             JSON report
-          </a>
+          </button>
         </div>
       </div>
       <ul className="history">
@@ -42,9 +39,9 @@ export default function History({ data, target, busy, onUndo, onRollback }) {
               </>
             ) : (
               <>
-                <a className="link" href={api.downloadUrl(id, v.version)}>
+                <button className="link" disabled={busy} onClick={() => onCsv(v.version)}>
                   CSV
-                </a>
+                </button>
                 <button className="ghost" disabled={busy} onClick={() => onRollback(v.version)}>
                   Restore
                 </button>

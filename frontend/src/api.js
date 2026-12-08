@@ -1,21 +1,36 @@
-const BASE = "/api";
+// In development the Vite proxy handles /api. When hosted, VITE_API_URL points at the backend.
+const BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "") + "/api";
 
-async function request(path, options) {
+// The password is kept for this browser tab only and sent as a header, never in a URL.
+const KEY = "datasentry.password";
+let password = sessionStorage.getItem(KEY) || "";
+
+export function setPassword(value) {
+  password = value;
+  if (value) sessionStorage.setItem(KEY, value);
+  else sessionStorage.removeItem(KEY);
+}
+
+async function call(path, options = {}) {
+  const headers = { ...options.headers };
+  if (password) headers.Authorization = `Bearer ${password}`;
   let res;
   try {
-    res = await fetch(BASE + path, options);
+    res = await fetch(BASE + path, { ...options, headers });
   } catch {
-    throw new Error("Cannot reach the server. Is the backend running?");
+    throw new Error("Cannot reach the server. It may be starting up; try again in a minute.");
   }
-  const body = await res.json().catch(() => null);
   if (!res.ok) {
+    const body = await res.json().catch(() => null);
     const detail = body?.detail;
     const error = new Error(typeof detail === "string" ? detail : `Request failed (${res.status})`);
     error.status = res.status;
     throw error;
   }
-  return body;
+  return res;
 }
+
+const request = async (path, options) => (await call(path, options)).json();
 
 const post = (path, data) =>
   request(path, {
@@ -26,7 +41,22 @@ const post = (path, data) =>
 
 const query = (target) => (target ? `?target=${encodeURIComponent(target)}` : "");
 
+// Files are fetched with the password header and then saved, since a plain link cannot send it.
+async function save(path, fallbackName) {
+  const res = await call(path);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1];
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name || fallbackName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
+  auth: () => request("/auth"),
   upload(file) {
     const form = new FormData();
     form.append("file", file);
@@ -36,9 +66,10 @@ export const api = {
   runAction: (id, action, feature) => post(`/datasets/${id}/actions`, { action, feature }),
   undo: (id) => post(`/datasets/${id}/undo`),
   rollback: (id, version) => post(`/datasets/${id}/rollback`, { version }),
-  downloadUrl: (id, version) =>
-    `${BASE}/datasets/${id}/download${version == null ? "" : `?version=${version}`}`,
-  reportUrl: (id, kind, target) => `${BASE}/datasets/${id}/report.${kind}${query(target)}`,
+  downloadCsv: (id, version) =>
+    save(`/datasets/${id}/download${version == null ? "" : `?version=${version}`}`, "dataset.csv"),
+  downloadReport: (id, kind, target) =>
+    save(`/datasets/${id}/report.${kind}${query(target)}`, `report.${kind}`),
 };
 
 export const ACTION_LABELS = {

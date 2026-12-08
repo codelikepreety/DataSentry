@@ -132,3 +132,29 @@ def test_download_and_reports(client):
     assert client.get(f"{url}/report.json", params={"target": "churn"}).json()["analysis"]["target"] == "churn"
     pdf = client.get(f"{url}/report.pdf", params={"target": "churn"})
     assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+def test_password_gate(client, monkeypatch):
+    monkeypatch.setenv("DATASENTRY_PASSWORD", "test-only-password")
+    good = {"Authorization": "Bearer test-only-password"}
+    bad = {"Authorization": "Bearer wrong"}
+    files = {"file": ("sample.csv", sample_csv(), "text/csv")}
+
+    assert client.get("/api/health").status_code == 200
+    assert client.get("/api/auth").json() == {"required": True, "ok": False}
+    assert client.get("/api/auth", headers=good).json() == {"required": True, "ok": True}
+    assert client.post("/api/datasets", files=files).status_code == 401
+    assert client.post("/api/datasets", files=files, headers=bad).status_code == 401
+
+    ds = client.post("/api/datasets", files=files, headers=good).json()["dataset_id"]
+    assert client.get(f"/api/datasets/{ds}/analysis").status_code == 401
+    assert client.get(f"/api/datasets/{ds}/download").status_code == 401
+    assert client.get(f"/api/datasets/{ds}/analysis", headers=good).status_code == 200
+
+    # Browsers send a preflight without the password; it must not be blocked.
+    pre = client.options("/api/datasets", headers={
+        "Origin": "https://example.test", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "authorization"})
+    assert pre.status_code == 200
+    denied = client.get(f"/api/datasets/{ds}/analysis", headers={"Origin": "https://example.test"})
+    assert denied.status_code == 401 and "access-control-allow-origin" in denied.headers

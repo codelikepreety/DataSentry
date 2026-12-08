@@ -62,8 +62,27 @@ Tests: `cd backend && python -m pytest`
 
 Interactive docs: http://localhost:8000/docs
 
+## Deploy
+
+Backend on Render, frontend on Vercel.
+
+1. **Render:** New → Blueprint → pick this repo. It reads `render.yaml`. When asked for
+   `DATASENTRY_PASSWORD`, type a password of your own. Note the service URL when it is live.
+2. **Vercel:** Add New → Project → import this repo. Set Root Directory to `frontend` and add the
+   environment variable `VITE_API_URL` with the Render URL (no trailing slash). Deploy.
+
+Open the Vercel URL and enter the password.
+
+## Password
+
+Set `DATASENTRY_PASSWORD` on the backend to require a password for every request. It lives only in
+the host's settings, never in this repo. Without it the API is open, which is fine on your own machine.
+The browser keeps the password for the current tab only and sends it as a header.
+
 ## Notes
 
 - Uploads are stored as files in `backend/storage/` (git-ignored). Set `DATASENTRY_STORAGE` to move it.
-- There is no login. Run it locally or add authentication before putting it on the internet.
-- `DATASENTRY_CORS_ORIGINS` sets allowed browser origins if the frontend is hosted elsewhere.
+- On Render's free plan the disk is temporary: uploads are lost when the service restarts or sleeps,
+  and the first request after a sleep takes about a minute.
+- There is no limit on password attempts, so choose a long password.
+- `DATASENTRY_CORS_ORIGINS` (default `*`) can restrict which sites may call the API.
