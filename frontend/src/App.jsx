@@ -126,21 +126,38 @@ export default function App() {
   }
 
   const open = access === "open";
+  const showHero = open && !datasetId;
 
   return (
-    <div className="page">
-      <header className="top">
-        <div>
-          <h1>DataSentry</h1>
-          <p>Check a CSV before you train on it: score it, find risky features, fix them, undo anything.</p>
+    <>
+      <div className={`hero ${showHero ? "big" : ""}`}>
+        <div className="hero-inner">
+          <header className="top">
+            <div className="brand">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M16 3l11 4v8c0 7-4.6 12-11 14C9.6 27 5 22 5 15V7z" fill="#fff" fillOpacity="0.16" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />
+                <path d="M11 16.5l3.5 3.5 6.5-7" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              DataSentry
+            </div>
+            {open && data && (
+              <button className="onhero" onClick={reset}>
+                New dataset
+              </button>
+            )}
+          </header>
+          {showHero ? (
+            <div className="hero-text">
+              <h1>Know your data before you train on it.</h1>
+              <p>Upload a CSV. Get a quality score, see which features are risky, and fix them in a click.</p>
+            </div>
+          ) : (
+            <p className="hero-sub">Score it, find risky features, fix them, undo anything.</p>
+          )}
         </div>
-        {open && data && (
-          <button className="ghost" onClick={reset}>
-            New dataset
-          </button>
-        )}
-      </header>
+      </div>
 
+      <main className="page">
       {error && (
         <div className="banner error" role="alert">
           {error}
@@ -156,10 +173,10 @@ export default function App() {
         </div>
       )}
 
-      {access === "checking" && !error && <p className="muted">Connecting…</p>}
+      {access === "checking" && !error && <p className="status">Connecting…</p>}
       {access === "locked" && <Login busy={busy} wrong={wrongPassword} onSubmit={handleLogin} />}
       {open && !datasetId && <Upload busy={busy} onUpload={handleUpload} />}
-      {open && datasetId && !data && !error && <p className="muted">Analysing…</p>}
+      {open && datasetId && !data && !error && <p className="status">Analysing your data…</p>}
 
       {open && data && (
         <>
@@ -182,6 +199,8 @@ export default function App() {
       )}
 
       {notice && <div className="toast">{notice}</div>}
-    </div>
+      </main>
+      <footer className="foot">DataSentry · Uploaded files are temporary and removed when the server restarts.</footer>
+    </>
   );
 }

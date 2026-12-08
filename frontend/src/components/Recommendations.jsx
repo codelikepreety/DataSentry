@@ -40,7 +40,13 @@ export default function Recommendations({ items, busy, onApply }) {
         Recommendations <span className="count">{items.length}</span>
       </h2>
       {items.length === 0 ? (
-        <p className="muted">Nothing left to fix. The dataset is ready.</p>
+        <p className="done">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M8 12.5l3 3 5-6" />
+          </svg>
+          Nothing left to fix. The dataset is ready.
+        </p>
       ) : (
         <ul className="recs">
           {items.map((rec) => (

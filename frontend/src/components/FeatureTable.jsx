@@ -50,7 +50,14 @@ export default function FeatureTable({ features, hasTarget }) {
               <tr key={f.name}>
                 <td className="name">{f.name}</td>
                 <td>{f.kind}</td>
-                <td className="r">{show(f.missing_pct)}%</td>
+                <td className="r">
+                  <div className="miss">
+                    <div className="meter">
+                      <span style={{ width: `${f.missing_pct ?? 0}%` }} />
+                    </div>
+                    {show(f.missing_pct)}%
+                  </div>
+                </td>
                 <td className="r">{f.unique.toLocaleString()}</td>
                 <td className="r">{show(f.skew)}</td>
                 <td className="r">{showVif(f.vif)}</td>

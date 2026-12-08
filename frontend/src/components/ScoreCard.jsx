@@ -6,6 +6,8 @@ const METRICS = [
   ["outlier_ratio", "Outlier-heavy columns", "outliers"],
 ];
 
+const TONE_LABEL = { good: "Good quality", warn: "Needs work", bad: "Poor quality" };
+
 export function scoreTone(score) {
   return score >= 85 ? "good" : score >= 60 ? "warn" : "bad";
 }
@@ -44,7 +46,10 @@ export default function ScoreCard({ data, target, onTarget }) {
       <div className="score-main">
         <Ring score={a.quality_score} />
         <div>
-          <h2>{data.filename}</h2>
+          <h2>
+            {data.filename}
+            <span className={`chip ${scoreTone(a.quality_score)}`}>{TONE_LABEL[scoreTone(a.quality_score)]}</span>
+          </h2>
           <p className="muted">
             {a.rows.toLocaleString()} rows · {a.columns} columns · version v{data.version}
           </p>
@@ -71,9 +76,12 @@ export default function ScoreCard({ data, target, onTarget }) {
 
       <div className="tiles">
         {METRICS.map(([key, label, penalty]) => (
-          <div className="tile" key={key}>
+          <div className={`tile ${a.penalties[penalty] > 0 ? "hit" : ""}`} key={key}>
             <span className="tile-value">{(a.metrics[key] * 100).toFixed(1)}%</span>
             <span className="tile-label">{label}</span>
+            <div className="meter">
+              <span style={{ width: `${Math.min(100, a.metrics[key] * 100)}%` }} />
+            </div>
             <span className="tile-note">
               {a.penalties[penalty] > 0 ? `−${a.penalties[penalty]} points` : "no penalty"}
             </span>
