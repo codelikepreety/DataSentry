@@ -1,0 +1,15 @@
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Uploaded datasets (may contain private data)
+backend/storage/
+
+# Node
+node_modules/
+dist/
+
+# Local tooling
+.claude/
+.env
