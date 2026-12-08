@@ -4,6 +4,8 @@ Check a CSV before you train a model on it. DataSentry scores the dataset from 0
 feature (Safe, Needs Cleaning, High Risk, Leakage-Prone), suggests fixes, and lets you apply them one
 click at a time. Every change is a new version, so you can undo or restore any earlier one.
 
+**Try it:** https://data-sentry-six.vercel.app (the first load can take a minute while the server wakes up).
+
 ## What it checks
 
 | Check | How |
@@ -66,23 +68,23 @@ Interactive docs: http://localhost:8000/docs
 
 Backend on Render, frontend on Vercel.
 
-1. **Render:** New → Blueprint → pick this repo. It reads `render.yaml`. When asked for
-   `DATASENTRY_PASSWORD`, type a password of your own. Note the service URL when it is live.
+1. **Render:** New → Blueprint → pick this repo. It reads `render.yaml`. Note the service URL when it is live.
 2. **Vercel:** Add New → Project → import this repo. Set Root Directory to `frontend` and add the
    environment variable `VITE_API_URL` with the Render URL (no trailing slash). Deploy.
 
-Open the Vercel URL and enter the password.
+## Optional password
 
-## Password
-
-Set `DATASENTRY_PASSWORD` on the backend to require a password for every request. It lives only in
-the host's settings, never in this repo. Without it the API is open, which is fine on your own machine.
-The browser keeps the password for the current tab only and sends it as a header.
+The hosted app is open to everyone. To make a deployment private, set `DATASENTRY_PASSWORD` in the
+backend host's settings (never in this repo); the app then asks for it before anything else.
 
 ## Notes
 
 - Uploads are stored as files in `backend/storage/` (git-ignored). Set `DATASENTRY_STORAGE` to move it.
 - On Render's free plan the disk is temporary: uploads are lost when the service restarts or sleeps,
   and the first request after a sleep takes about a minute.
-- There is no limit on password attempts, so choose a long password.
+- Each upload gets a random ID; only someone with that ID can read the file.
 - `DATASENTRY_CORS_ORIGINS` (default `*`) can restrict which sites may call the API.
+
+## Licence
+
+All rights reserved. The code is public to read, not to copy or reuse. See [LICENSE](LICENSE).

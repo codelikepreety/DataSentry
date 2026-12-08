@@ -11,6 +11,3 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.5
-      # Entered by hand in the Render dashboard; never stored in this repo.
-      - key: DATASENTRY_PASSWORD
-        sync: false
