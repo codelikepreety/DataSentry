@@ -48,15 +48,12 @@ def _vif(df: pd.DataFrame, cols: list[str]) -> dict[str, float]:
     cols = list(x.columns)
     if len(cols) < 2 or len(x) <= len(cols) + 1:
         return {}
-    z = ((x - x.mean()) / x.std(ddof=0)).to_numpy(dtype=float)
-    out = {}
-    for i, col in enumerate(cols):
-        y = z[:, i]
-        others = np.delete(z, i, axis=1)
-        beta, *_ = np.linalg.lstsq(others, y, rcond=None)
-        unexplained = float(np.mean((y - others @ beta) ** 2))  # y has variance 1
-        out[col] = min(1.0 / max(unexplained, 1e-6), 1e6)
-    return out
+    # The VIFs are the diagonal of the inverse correlation matrix: one small
+    # inversion instead of a regression per column. The tiny ridge keeps the
+    # inverse defined when columns are exact copies of each other.
+    corr = np.corrcoef(x.to_numpy(dtype=float), rowvar=False)
+    inverse = np.linalg.inv(corr + 1e-9 * np.eye(len(cols)))
+    return {col: float(np.clip(inverse[i, i], 1.0, 1e6)) for i, col in enumerate(cols)}
 
 
 def _target_corr(df: pd.DataFrame, numeric: list[str], target: str | None) -> dict[str, float]:

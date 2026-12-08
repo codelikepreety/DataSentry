@@ -11,3 +11,8 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.13.5
+      # The free instance has a fraction of one CPU; extra maths threads only slow it down.
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"

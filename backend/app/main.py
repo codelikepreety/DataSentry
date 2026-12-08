@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+from functools import lru_cache
 
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile
@@ -81,17 +82,28 @@ def _parse_csv(data: bytes) -> pd.DataFrame:
     return df
 
 
+@lru_cache(maxsize=64)
+def _analysis(path: str, modified: int, target: str | None) -> tuple[dict, tuple]:
+    """Analysis of one version file. `modified` makes a rewritten file a new cache entry."""
+    df = pd.read_csv(path)
+    return analyze(df, target), tuple(df.columns)
+
+
+def _cached(dataset_id: str, version: int | None, target: str | None) -> tuple[dict, tuple]:
+    path, _ = storage.version_path(dataset_id, version)
+    return _analysis(str(path), path.stat().st_mtime_ns, target)
+
+
 def _payload(dataset_id: str, target: str | None) -> dict:
     meta = storage.load_meta(dataset_id)
-    df = storage.read(dataset_id)
-    current = analyze(df, target)
+    current, columns = _cached(dataset_id, None, target)
     latest = meta["versions"][-1]["version"]
-    base = current if latest == 0 else analyze(storage.read(dataset_id, 0))
+    base = current if latest == 0 else _cached(dataset_id, 0, None)[0]
     return {
         "dataset_id": meta["dataset_id"],
         "filename": meta["filename"],
         "version": latest,
-        "column_names": list(df.columns),
+        "column_names": list(columns),
         "analysis": current,
         "baseline": {k: base[k] for k in ("quality_score", "metrics", "rows", "columns")},
         "history": meta["versions"],

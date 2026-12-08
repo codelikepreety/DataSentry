@@ -140,7 +140,7 @@ export default function App() {
               </svg>
               DataSentry
             </div>
-            {open && data && (
+            {open && datasetId && (
               <button className="onhero" onClick={reset}>
                 New dataset
               </button>
@@ -176,7 +176,9 @@ export default function App() {
       {access === "checking" && !error && <p className="status">Connecting…</p>}
       {access === "locked" && <Login busy={busy} wrong={wrongPassword} onSubmit={handleLogin} />}
       {open && !datasetId && <Upload busy={busy} onUpload={handleUpload} />}
-      {open && datasetId && !data && !error && <p className="status">Analysing your data…</p>}
+      {open && datasetId && !data && !error && (
+        <p className="status">Analysing your data… Large files can take up to a minute.</p>
+      )}
 
       {open && data && (
         <>
