@@ -7,11 +7,12 @@ import Recommendations from "./components/Recommendations.jsx";
 import FeatureTable from "./components/FeatureTable.jsx";
 import History from "./components/History.jsx";
 
+// Kept per tab: a refresh keeps your dataset, a new tab starts fresh.
 const SAVED = "datasentry.session";
 
 function loadSaved() {
   try {
-    return JSON.parse(localStorage.getItem(SAVED)) || {};
+    return JSON.parse(sessionStorage.getItem(SAVED)) || {};
   } catch {
     return {};
   }
@@ -70,7 +71,7 @@ export default function App() {
   }, [access, datasetId, target, refresh]);
 
   useEffect(() => {
-    localStorage.setItem(SAVED, JSON.stringify({ datasetId, target }));
+    sessionStorage.setItem(SAVED, JSON.stringify({ datasetId, target }));
   }, [datasetId, target]);
 
   useEffect(() => {
