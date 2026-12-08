@@ -10,6 +10,14 @@ backend/storage/
 node_modules/
 dist/
 
+# Secrets and host keys (Render, Vercel, anything else) - never commit these
+.env
+.env.*
+!.env.example
+.vercel/
+.render/
+*.pem
+*.key
+
 # Local tooling
 .claude/
-.env
